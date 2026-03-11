@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FaceAuth — Biometric Access Control</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#050810;--panel:#0b1120;--border:#1a2d4a;
+  --accent:#00e5ff;--green:#00ff88;--red:#ff3c5a;--warn:#ffaa00;
+  --text:#c8dff5;--dim:#4a6080;
+  --mono:'Share Tech Mono',monospace;--sans:'Rajdhani',sans-serif;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;
+  background-image:radial-gradient(ellipse at 20% 20%,rgba(0,229,255,.04) 0%,transparent 60%),
+  radial-gradient(ellipse at 80% 80%,rgba(0,255,136,.03) 0%,transparent 60%);
+}
+.grid-bg{position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:linear-gradient(rgba(0,229,255,.02) 1px,transparent 1px),
+  linear-gradient(90deg,rgba(0,229,255,.02) 1px,transparent 1px);
+  background-size:50px 50px;}
+.wrap{position:relative;z-index:1;display:flex;flex-direction:column;min-height:100vh;}
+
+/* ── HEADER ── */
+header{padding:14px 28px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+  background:rgba(11,17,32,.95);backdrop-filter:blur(10px);
+  position:sticky;top:0;z-index:100;}
+.logo{display:flex;align-items:center;gap:12px;}
+.logo-icon{width:36px;height:36px;border:2px solid var(--accent);border-radius:8px;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 0 14px rgba(0,229,255,.3);}
+.logo-text{font-size:18px;font-weight:700;letter-spacing:3px;color:#fff;text-transform:uppercase;}
+.logo-sub{font-family:var(--mono);font-size:10px;color:var(--accent);letter-spacing:2px;}
+.nav-tabs{display:flex;gap:4px;background:rgba(0,0,0,.3);padding:4px;border-radius:8px;border:1px solid var(--border);}
+.tab{padding:6px 18px;font-family:var(--mono);font-size:11px;letter-spacing:1.5px;text-transform:uppercase;
+  background:none;border:none;color:var(--dim);cursor:pointer;border-radius:5px;transition:all .2s;}
+.tab:hover{color:var(--text);background:rgba(255,255,255,.05);}
+.tab.active{background:var(--accent);color:#000;font-weight:700;}
+.online-badge{font-family:var(--mono);font-size:10px;letter-spacing:2px;padding:4px 12px;
+  border-radius:4px;border:1px solid var(--green);color:var(--green);
+  display:flex;align-items:center;gap:6px;}
+.dot{width:6px;height:6px;border-radius:50%;background:currentColor;animation:blink 1.5s infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ── MAIN ── */
+main{flex:1;display:flex;gap:20px;padding:24px;max-width:1100px;margin:0 auto;width:100%;}
+.panel-left{flex:1;display:flex;flex-direction:column;gap:16px;}
+.sidebar{width:290px;display:flex;flex-direction:column;gap:14px;}
+
+/* ── CAMERA ── */
+.cam-wrap{position:relative;background:#000;border-radius:12px;overflow:hidden;
+  border:1px solid var(--border);aspect-ratio:4/3;max-height:420px;}
+#video,#reg-video{width:100%;height:100%;object-fit:cover;display:block;transform:scaleX(-1);}
+.cam-overlay{position:absolute;inset:0;pointer-events:none;}
+.face-ring{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:52%;aspect-ratio:1;border-radius:50%;border:2px solid rgba(0,229,255,.25);transition:all .3s;}
+.face-ring.scanning{border-color:var(--accent);
+  box-shadow:0 0 0 2px rgba(0,229,255,.3),0 0 30px rgba(0,229,255,.2);
+  animation:rpulse .8s ease-in-out infinite;}
+.face-ring.granted{border-color:var(--green);box-shadow:0 0 0 2px rgba(0,255,136,.4),0 0 40px rgba(0,255,136,.3);}
+.face-ring.denied{border-color:var(--red);box-shadow:0 0 0 2px rgba(255,60,90,.4),0 0 40px rgba(255,60,90,.3);}
+@keyframes rpulse{0%,100%{box-shadow:0 0 0 2px rgba(0,229,255,.3),0 0 30px rgba(0,229,255,.2)}
+  50%{box-shadow:0 0 0 4px rgba(0,229,255,.5),0 0 50px rgba(0,229,255,.35)}}
+.scan-line{position:absolute;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent);
+  animation:scanmove 2s linear infinite;box-shadow:0 0 8px var(--accent);}
+@keyframes scanmove{0%{top:0}100%{top:100%}}
+.corner{position:absolute;width:22px;height:22px;border-color:var(--accent);border-style:solid;}
+.tl{top:12px;left:12px;border-width:2px 0 0 2px;border-radius:3px 0 0 0;}
+.tr{top:12px;right:12px;border-width:2px 2px 0 0;border-radius:0 3px 0 0;}
+.bl{bottom:12px;left:12px;border-width:0 0 2px 2px;border-radius:0 0 0 3px;}
+.br{bottom:12px;right:12px;border-width:0 2px 2px 0;border-radius:0 0 3px 0;}
+.cam-bar{position:absolute;bottom:0;left:0;right:0;padding:10px 14px;
+  background:linear-gradient(transparent,rgba(5,8,16,.92));
+  font-family:var(--mono);font-size:11px;letter-spacing:1px;
+  display:flex;align-items:center;justify-content:space-between;}
+.cam-off{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:14px;background:#000a14;color:var(--dim);
+  font-family:var(--mono);font-size:12px;letter-spacing:2px;}
+
+/* ── CARDS / PANEL ── */
+.card{background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+.card-head{padding:12px 16px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;background:rgba(0,0,0,.2);}
+.card-title{font-family:var(--mono);font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--accent);}
+.card-body{padding:14px;}
+
+/* ── RESULT ── */
+.result{border-radius:10px;border:1px solid;padding:16px 20px;
+  display:flex;align-items:flex-start;gap:14px;font-family:var(--mono);animation:slideup .4s ease;}
+@keyframes slideup{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.result.granted{border-color:var(--green);background:rgba(0,255,136,.06);}
+.result.denied{border-color:var(--red);background:rgba(255,60,90,.06);}
+.result.processing{border-color:var(--accent);background:rgba(0,229,255,.06);}
+.result-icon{font-size:28px;flex-shrink:0;}
+.result-title{font-size:15px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin-bottom:4px;}
+.result.granted .result-title{color:var(--green);}
+.result.denied .result-title{color:var(--red);}
+.result.processing .result-title{color:var(--accent);}
+.result-sub{font-size:11px;color:var(--dim);letter-spacing:.5px;line-height:1.6;}
+
+/* ── BUTTONS ── */
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;
+  padding:12px 24px;border-radius:8px;border:none;font-family:var(--mono);
+  font-size:12px;letter-spacing:2px;text-transform:uppercase;cursor:pointer;
+  transition:all .2s;font-weight:600;}
+.btn:disabled{opacity:.4;cursor:not-allowed;}
+.btn-cyan{background:var(--accent);color:#000;box-shadow:0 0 20px rgba(0,229,255,.25);}
+.btn-cyan:hover:not(:disabled){background:#33eeff;transform:translateY(-1px);}
+.btn-green{background:var(--green);color:#000;box-shadow:0 0 20px rgba(0,255,136,.25);}
+.btn-green:hover:not(:disabled){background:#33ffaa;transform:translateY(-1px);}
+.btn-ghost{background:transparent;color:var(--dim);border:1px solid var(--border);}
+.btn-ghost:hover:not(:disabled){color:var(--text);border-color:var(--dim);}
+.btn-red{background:transparent;color:var(--red);border:1px solid var(--red);}
+.btn-red:hover:not(:disabled){background:rgba(255,60,90,.1);}
+.btn-row{display:flex;gap:10px;}
+.btn-full{width:100%;}
+
+/* ── FORM ── */
+.label{font-family:var(--mono);font-size:10px;letter-spacing:2px;color:var(--accent);
+  text-transform:uppercase;margin-bottom:6px;display:block;}
+.input{background:var(--panel);border:1px solid var(--border);color:var(--text);
+  padding:10px 14px;border-radius:8px;font-family:var(--mono);font-size:14px;
+  letter-spacing:1px;outline:none;width:100%;transition:border-color .2s;}
+.input:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(0,229,255,.1);}
+.input::placeholder{color:var(--dim);}
+
+/* ── PHOTOS STRIP ── */
+.photo-strip{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+.thumb{width:70px;height:70px;border-radius:8px;object-fit:cover;border:2px solid var(--green);}
+
+/* ── USER LIST ── */
+.user-list{display:flex;flex-direction:column;gap:8px;}
+.user-row{display:flex;align-items:center;gap:10px;padding:10px 12px;
+  background:rgba(0,0,0,.2);border-radius:8px;border:1px solid var(--border);transition:border-color .2s;}
+.user-row:hover{border-color:var(--dim);}
+.avatar{width:38px;height:38px;border-radius:50%;object-fit:cover;border:2px solid var(--border);flex-shrink:0;}
+.avatar-ph{width:38px;height:38px;border-radius:50%;background:var(--border);flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:var(--accent);}
+.u-name{font-size:14px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.u-meta{font-family:var(--mono);font-size:10px;color:var(--dim);}
+.u-info{flex:1;min-width:0;}
+.del-btn{background:none;border:none;color:var(--dim);cursor:pointer;padding:4px;border-radius:4px;transition:color .2s;}
+.del-btn:hover{color:var(--red);}
+
+/* ── MISC ── */
+.empty{text-align:center;padding:24px 16px;color:var(--dim);font-family:var(--mono);font-size:11px;letter-spacing:1px;}
+.section-lbl{font-family:var(--mono);font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--dim);margin-bottom:8px;}
+.info-box{display:flex;align-items:flex-start;gap:8px;padding:8px 12px;
+  background:rgba(0,229,255,.04);border:1px solid rgba(0,229,255,.15);border-radius:6px;
+  font-family:var(--mono);font-size:10px;color:var(--dim);letter-spacing:.5px;line-height:1.6;}
+.log-row{font-family:var(--mono);font-size:10px;padding:3px 0;color:var(--dim);
+  display:flex;gap:8px;border-bottom:1px solid rgba(26,45,74,.4);}
+.log-row:last-child{border-bottom:none;}
+.log-key{color:var(--accent);flex-shrink:0;}
+.stats-row{display:flex;gap:8px;margin-bottom:16px;}
+.stat{flex:1;padding:10px;background:rgba(0,0,0,.2);border-radius:8px;border:1px solid var(--border);text-align:center;}
+.stat-n{font-family:var(--mono);font-size:20px;font-weight:700;color:var(--accent);}
+.stat-l{font-family:var(--mono);font-size:9px;letter-spacing:1px;color:var(--dim);margin-top:2px;}
+.prog-wrap{height:3px;background:var(--border);border-radius:2px;overflow:hidden;margin-top:8px;}
+.prog-bar{height:100%;background:linear-gradient(90deg,var(--accent),var(--green));
+  border-radius:2px;animation:prog 2s ease-in-out infinite;}
+@keyframes prog{0%{width:0%;margin-left:0}50%{width:70%;margin-left:15%}100%{width:0%;margin-left:100%}}
+.spinner{width:16px;height:16px;border:2px solid transparent;border-top-color:currentColor;
+  border-radius:50%;animation:spin .7s linear infinite;flex-shrink:0;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-family:var(--mono);
+  font-size:10px;font-weight:700;letter-spacing:1px;}
+.badge-green{background:rgba(0,255,136,.15);color:var(--green);border:1px solid rgba(0,255,136,.3);}
+.badge-warn{background:rgba(255,170,0,.15);color:var(--warn);border:1px solid rgba(255,170,0,.3);}
+#reg-count-lbl{font-family:var(--mono);font-size:10px;color:var(--green);margin-top:4px;}
+</style>
+</head>
+<body>
+<div class="grid-bg"></div>
+<div class="wrap">
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="2">
+        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/>
+        <circle cx="12" cy="10" r="3"/>
+        <path d="M6 20.5c0-3.31 2.69-6 6-6s6 2.69 6 6"/>
+      </svg>
+    </div>
+    <div>
+      <div class="logo-text">FaceAuth</div>
+      <div class="logo-sub">BIOMETRIC ACCESS CONTROL</div>
+    </div>
+  </div>
+  <div class="nav-tabs">
+    <button class="tab active" onclick="switchTab('auth')">Authenticate</button>
+    <button class="tab" onclick="switchTab('register')">Register</button>
+    <button class="tab" onclick="switchTab('admin')">Admin</button>
+  </div>
+  <div class="online-badge"><div class="dot"></div>SYSTEM ONLINE</div>
+</header>
+
+<main>
+
+<!-- ══════════ AUTH TAB ══════════ -->
+<div id="tab-auth" class="panel-left">
+  <div class="section-lbl">▸ BIOMETRIC AUTHENTICATION</div>
+
+  <div class="cam-wrap" id="auth-cam-wrap">
+    <video id="video" autoplay muted playsinline></video>
+    <div id="auth-cam-off" class="cam-off" style="display:none">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+      </svg>
+      CAMERA INITIALIZING...
+    </div>
+    <div class="cam-overlay">
+      <div class="face-ring" id="auth-ring"></div>
+      <div class="scan-line" id="auth-scan" style="display:none"></div>
+      <div class="corner tl"></div><div class="corner tr"></div>
+      <div class="corner bl"></div><div class="corner br"></div>
+      <div class="cam-bar">
+        <span id="auth-status" style="color:var(--accent);font-size:10px">READY · ALIGN FACE TO AUTHENTICATE</span>
+        <span id="auth-live" style="color:var(--dim);font-size:10px">● LIVE</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="auth-result-area"></div>
+
+  <button class="btn btn-cyan btn-full" id="auth-btn" onclick="doAuthenticate()" style="padding:14px;font-size:13px">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+    </svg>
+    SCAN &amp; AUTHENTICATE
+  </button>
+
+  <div class="info-box">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:1px">
+      <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+    </svg>
+    Each enrolled user is compared individually. Ensure good front lighting and look directly at the camera lens.
+  </div>
+</div>
+
+<!-- ══════════ REGISTER TAB ══════════ -->
+<div id="tab-register" class="panel-left" style="display:none">
+  <div class="section-lbl">▸ ENROLL NEW USER</div>
+
+  <div>
+    <label class="label">Full Name / Identifier</label>
+    <input class="input" id="reg-name" placeholder="Enter name..." type="text">
+  </div>
+
+  <div class="cam-wrap">
+    <video id="reg-video" autoplay muted playsinline></video>
+    <div id="reg-cam-off" class="cam-off" style="display:none">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+      </svg>
+      CAMERA INITIALIZING...
+    </div>
+    <div class="cam-overlay">
+      <div class="face-ring"></div>
+      <div class="corner tl"></div><div class="corner tr"></div>
+      <div class="corner bl"></div><div class="corner br"></div>
+      <div class="cam-bar">
+        <span id="reg-status" style="color:var(--accent);font-size:10px">POSITION FACE · CAPTURE PHOTOS</span>
+        <span style="color:var(--dim);font-size:10px">ENROLLMENT MODE</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="reg-photos-section" style="display:none">
+    <div class="section-lbl">CAPTURED PHOTOS (<span id="reg-count">0</span> captured)</div>
+    <div class="photo-strip" id="reg-strip"></div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-cyan" style="flex:1" onclick="captureRegPhoto()">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/>
+      </svg>
+      CAPTURE PHOTO
+    </button>
+    <button class="btn btn-green" style="flex:1" id="save-btn" onclick="saveUser()" disabled>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polyline points="20 6 9 17 4 12"/>
+      </svg>
+      SAVE &amp; ENROLL
+    </button>
+  </div>
+
+  <div class="info-box">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:1px">
+      <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+    </svg>
+    Capture 3–4 photos: one straight-on, slight left, slight right. Bright even lighting greatly improves accuracy.
+  </div>
+</div>
+
+<!-- ══════════ ADMIN TAB ══════════ -->
+<div id="tab-admin" style="flex:1;display:none">
+  <div class="section-lbl">▸ USER MANAGEMENT</div>
+  <div class="stats-row">
+    <div class="stat"><div class="stat-n" id="stat-users">0</div><div class="stat-l">ENROLLED USERS</div></div>
+    <div class="stat"><div class="stat-n" id="stat-photos">0</div><div class="stat-l">REFERENCE PHOTOS</div></div>
+    <div class="stat"><div class="stat-n" id="stat-auths">0</div><div class="stat-l">AUTH THIS SESSION</div></div>
+  </div>
+  <div class="card">
+    <div class="card-head">
+      <span class="card-title">AUTHORIZED USERS</span>
+      <button class="btn btn-green" style="padding:4px 12px;font-size:10px" onclick="switchTab('register')">+ ADD USER</button>
+    </div>
+    <div class="card-body" id="admin-user-list">
+      <div class="empty">Loading...</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ SIDEBAR ══════════ -->
+<div class="sidebar" id="sidebar">
+  <div class="card">
+    <div class="card-head">
+      <span class="card-title">ENROLLED USERS</span>
+      <span id="sb-count" style="font-family:var(--mono);font-size:10px;color:var(--dim)">0 ACTIVE</span>
+    </div>
+    <div class="card-body" id="sb-user-list">
+      <div class="empty">No users enrolled</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><span class="card-title">ACCURACY TIPS</span></div>
+    <div class="card-body" style="display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;gap:10px;align-items:flex-start"><span style="font-size:13px;flex-shrink:0">💡</span><span style="font-family:var(--mono);font-size:10px;color:var(--dim);line-height:1.5">Use bright even front lighting</span></div>
+      <div style="display:flex;gap:10px;align-items:flex-start"><span style="font-size:13px;flex-shrink:0">📸</span><span style="font-family:var(--mono);font-size:10px;color:var(--dim);line-height:1.5">Register 3–4 photos at slight angles</span></div>
+      <div style="display:flex;gap:10px;align-items:flex-start"><span style="font-size:13px;flex-shrink:0">👁️</span><span style="font-family:var(--mono);font-size:10px;color:var(--dim);line-height:1.5">Look directly at the camera lens</span></div>
+      <div style="display:flex;gap:10px;align-items:flex-start"><span style="font-size:13px;flex-shrink:0">🚫</span><span style="font-family:var(--mono);font-size:10px;color:var(--dim);line-height:1.5">Avoid strong backlighting</span></div>
+      <div style="display:flex;gap:10px;align-items:flex-start"><span style="font-size:13px;flex-shrink:0">🔄</span><span style="font-family:var(--mono);font-size:10px;color:var(--dim);line-height:1.5">Delete & re-register if accuracy drops</span></div>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<!-- Hidden canvas for capturing frames -->
+<canvas id="canvas" style="display:none"></canvas>
+
+</div><!-- .wrap -->
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let authStream = null;
+let regStream  = null;
+let regPhotos  = [];
+let sessionAuths = 0;
+
+// ── Camera ─────────────────────────────────────────────────────────────────
+async function startStream(videoEl, offEl) {
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" }
+    });
+    videoEl.srcObject = s;
+    await videoEl.play();
+    if (offEl) offEl.style.display = "none";
+    return s;
+  } catch(e) {
+    if (offEl) { offEl.style.display = "flex"; offEl.querySelector("div").textContent = "CAMERA ACCESS DENIED — check browser permissions"; }
+    return null;
+  }
+}
+
+function stopStream(stream) {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+}
+
+// ── Capture frame from video ───────────────────────────────────────────────
+function captureFromVideo(videoEl, quality = 0.93) {
+  const canvas = document.getElementById("canvas");
+  const w = videoEl.videoWidth || 1280;
+  const h = videoEl.videoHeight || 720;
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  // Mirror correction (video is CSS-mirrored)
+  ctx.save(); ctx.translate(w, 0); ctx.scale(-1, 1);
+  ctx.drawImage(videoEl, 0, 0, w, h);
+  ctx.restore();
+  return canvas.toDataURL("image/jpeg", quality).split(",")[1];
+}
+
+// ── Tab switching ──────────────────────────────────────────────────────────
+async function switchTab(name) {
+  ["auth","register","admin"].forEach(t => {
+    document.getElementById("tab-"+t).style.display = "none";
+    document.querySelectorAll(".tab")[["auth","register","admin"].indexOf(t)].classList.remove("active");
+  });
+  document.getElementById("tab-"+name).style.display = "flex";
+  document.querySelectorAll(".tab")[["auth","register","admin"].indexOf(name)].classList.add("active");
+  document.getElementById("sidebar").style.display = (name === "admin") ? "none" : "";
+
+  if (name === "auth") {
+    stopStream(regStream); regStream = null;
+    if (!authStream) authStream = await startStream(document.getElementById("video"), document.getElementById("auth-cam-off"));
+    loadSidebarUsers();
+  } else if (name === "register") {
+    stopStream(authStream); authStream = null;
+    regPhotos = []; updateRegUI();
+    document.getElementById("reg-name").value = "";
+    regStream = await startStream(document.getElementById("reg-video"), document.getElementById("reg-cam-off"));
+    loadSidebarUsers();
+  } else if (name === "admin") {
+    stopStream(authStream); authStream = null;
+    stopStream(regStream); regStream = null;
+    loadAdminUsers();
+  }
+}
+
+// ── Auth ──────────────────────────────────────────────────────────────────
+async function doAuthenticate() {
+  const btn = document.getElementById("auth-btn");
+  const ring = document.getElementById("auth-ring");
+  const scanLine = document.getElementById("auth-scan");
+  const statusEl = document.getElementById("auth-status");
+  const resultArea = document.getElementById("auth-result-area");
+
+  btn.disabled = true;
+  ring.className = "face-ring scanning";
+  scanLine.style.display = "block";
+  statusEl.textContent = "SCANNING · HOLD STILL";
+  resultArea.innerHTML = renderResult("processing", "CAPTURING FACE", "", "", [], "Please hold still...");
+
+  await sleep(700);
+
+  const video = document.getElementById("video");
+  const photo = captureFromVideo(video, 0.95);
+
+  if (!photo) {
+    ring.className = "face-ring denied";
+    scanLine.style.display = "none";
+    resultArea.innerHTML = renderResult("denied", "CAPTURE FAILED", "", "", [], "Camera not ready. Wait a moment and retry.");
+    btn.disabled = false; return;
+  }
+
+  resultArea.innerHTML = renderResult("processing", "COMPARING FACES", "", "", [], "Sending to AI for analysis...");
+
+  try {
+    const res = await fetch("/api/authenticate", {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({ photo })
+    });
+    const data = await res.json();
+    scanLine.style.display = "none";
+
+    if (data.error) {
+      ring.className = "face-ring denied";
+      resultArea.innerHTML = renderResult("denied","SYSTEM ERROR","","",[],"Error: "+data.error);
+    } else if (data.authenticated) {
+      ring.className = "face-ring granted";
+      statusEl.textContent = "✓ AUTHENTICATED — " + data.matched_user;
+      sessionAuths++;
+      document.getElementById("stat-auths").textContent = sessionAuths;
+      resultArea.innerHTML = renderResult("granted","ACCESS GRANTED", data.matched_user, data.confidence, data.checked||[], data.reason||"Identity verified.");
+    } else {
+      ring.className = "face-ring denied";
+      statusEl.textContent = "✗ IDENTITY NOT RECOGNIZED";
+      resultArea.innerHTML = renderResult("denied","ACCESS DENIED","","",data.checked||[],"No matching identity found. Ensure good lighting and center your face.");
+    }
+  } catch(e) {
+    ring.className = "face-ring denied";
+    scanLine.style.display = "none";
+    resultArea.innerHTML = renderResult("denied","NETWORK ERROR","","",[],"Cannot reach server: "+e.message);
+  }
+
+  btn.disabled = false;
+}
+
+function renderResult(type, title, user, confidence, log, sub) {
+  const icon = type==="granted" ? "✓" : type==="denied" ? "✗" : "⏳";
+  const confBadge = confidence ? `<span class="badge ${confidence==="high"?"badge-green":"badge-warn"}" style="margin-left:10px">${confidence.toUpperCase()} CONFIDENCE</span>` : "";
+  const userLine = user ? `<div style="font-family:var(--mono);font-size:13px;color:var(--green);margin-bottom:4px">USER: ${user}${confBadge}</div>` : "";
+  const logHtml = log.length ? `<div style="margin-top:10px">${log.map(l=>`<div class="log-row"><span class="log-key">${l.user||""}</span><span>match=${l.match} · ${l.confidence||""}</span></div>`).join("")}</div>` : "";
+  const prog = type==="processing" ? `<div class="prog-wrap"><div class="prog-bar"></div></div>` : "";
+  const resetBtn = type!=="processing" ? `<button class="btn btn-ghost" onclick="resetAuth()" style="font-size:10px;padding:6px 12px;flex-shrink:0">RESET</button>` : "";
+  return `<div class="result ${type}">
+    <div class="result-icon">${icon}</div>
+    <div style="flex:1">
+      <div class="result-title">${title}</div>
+      ${userLine}
+      <div class="result-sub">${sub}</div>
+      ${prog}${logHtml}
+    </div>
+    ${resetBtn}
+  </div>`;
+}
+
+function resetAuth() {
+  document.getElementById("auth-result-area").innerHTML = "";
+  document.getElementById("auth-ring").className = "face-ring";
+  document.getElementById("auth-status").textContent = "READY · ALIGN FACE TO AUTHENTICATE";
+}
+
+// ── Register ───────────────────────────────────────────────────────────────
+function captureRegPhoto() {
+  const video = document.getElementById("reg-video");
+  if (!regStream || video.readyState < 2) {
+    alert("Camera not ready. Please wait.");
+    return;
+  }
+  const b64 = captureFromVideo(video, 0.95);
+  regPhotos.push(b64);
+  updateRegUI();
+  document.getElementById("reg-status").textContent = `${regPhotos.length} photo(s) captured`;
+}
+
+function updateRegUI() {
+  const section = document.getElementById("reg-photos-section");
+  const strip = document.getElementById("reg-strip");
+  const countEl = document.getElementById("reg-count");
+  const saveBtn = document.getElementById("save-btn");
+
+  if (regPhotos.length > 0) {
+    section.style.display = "block";
+    countEl.textContent = regPhotos.length;
+    strip.innerHTML = regPhotos.map((p,i) =>
+      `<img class="thumb" src="data:image/jpeg;base64,${p}" alt="Photo ${i+1}">`
+    ).join("");
+  } else {
+    section.style.display = "none";
+  }
+  saveBtn.disabled = regPhotos.length === 0 || !document.getElementById("reg-name").value.trim();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("reg-name").addEventListener("input", updateRegUI);
+});
+
+async function saveUser() {
+  const name = document.getElementById("reg-name").value.trim();
+  if (!name || regPhotos.length === 0) return;
+
+  const saveBtn = document.getElementById("save-btn");
+  saveBtn.disabled = true;
+  saveBtn.textContent = "SAVING...";
+
+  try {
+    const res = await fetch("/api/users", {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({ name, photos: regPhotos })
+    });
+    const data = await res.json();
+    if (data.success) {
+      switchTab("admin");
+    } else {
+      alert("Error: " + (data.error || "Unknown error"));
+      saveBtn.disabled = false;
+      saveBtn.textContent = "SAVE & ENROLL";
+    }
+  } catch(e) {
+    alert("Network error: " + e.message);
+    saveBtn.disabled = false;
+    saveBtn.textContent = "SAVE & ENROLL";
+  }
+}
+
+// ── Users loaders ──────────────────────────────────────────────────────────
+async function loadSidebarUsers() {
+  try {
+    const res = await fetch("/api/users");
+    const users = await res.json();
+    const el = document.getElementById("sb-user-list");
+    document.getElementById("sb-count").textContent = users.length + " ACTIVE";
+    if (!users.length) { el.innerHTML = '<div class="empty">No users enrolled</div>'; return; }
+    el.innerHTML = `<div class="user-list">${users.map(u => `
+      <div class="user-row">
+        ${u.avatar ? `<img class="avatar" src="data:image/jpeg;base64,${u.avatar}" alt="${u.name}">` : `<div class="avatar-ph">${u.name[0].toUpperCase()}</div>`}
+        <div class="u-info"><div class="u-name">${u.name}</div><div class="u-meta">${u.photo_count} ref photos</div></div>
+      </div>`).join("")}</div>`;
+  } catch {}
+}
+
+async function loadAdminUsers() {
+  try {
+    const res = await fetch("/api/users");
+    const users = await res.json();
+    document.getElementById("stat-users").textContent = users.length;
+    document.getElementById("stat-photos").textContent = users.reduce((s,u)=>s+u.photo_count,0);
+
+    const el = document.getElementById("admin-user-list");
+    if (!users.length) { el.innerHTML = '<div class="empty">No users enrolled<br><span style="opacity:.5">Go to Register tab to add users</span></div>'; return; }
+    el.innerHTML = `<div class="user-list">${users.map(u => `
+      <div class="user-row">
+        ${u.avatar ? `<img class="avatar" src="data:image/jpeg;base64,${u.avatar}" alt="${u.name}">` : `<div class="avatar-ph">${u.name[0].toUpperCase()}</div>`}
+        <div class="u-info"><div class="u-name">${u.name}</div><div class="u-meta">${u.photo_count} photo(s) · Added ${u.added_at}</div></div>
+        <button class="del-btn" onclick="deleteUser('${u.id}')" title="Remove user">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/>
+            <path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/>
+          </svg>
+        </button>
+      </div>`).join("")}</div>`;
+  } catch {}
+}
+
+async function deleteUser(id) {
+  if (!confirm("Remove this user?")) return;
+  await fetch("/api/users/"+id, {method:"DELETE"});
+  loadAdminUsers();
+}
+
+// ── Utils ──────────────────────────────────────────────────────────────────
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ── Init ───────────────────────────────────────────────────────────────────
+window.addEventListener("load", async () => {
+  authStream = await startStream(document.getElementById("video"), document.getElementById("auth-cam-off"));
+  loadSidebarUsers();
+});
+</script>
+</body>
+</html>
